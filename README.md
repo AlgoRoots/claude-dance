@@ -4,7 +4,7 @@ A small pixel-art Claude pops up on your macOS screen and dances every time Clau
 
 It's a single Swift file hooked into Claude Code's `Stop` hook. When a reply ends, a transparent window slides in, Claude dances for a few seconds, and the window slides away. It never takes focus and clicks pass straight through it, so you can keep working.
 
-<!-- TODO: add a GIF/screenshot here, e.g. ![demo](docs/demo.gif) -->
+<p align="center"><img src="docs/demo.gif" alt="Claude dancing on the macOS screen" width="416"></p>
 
 ## Features
 
