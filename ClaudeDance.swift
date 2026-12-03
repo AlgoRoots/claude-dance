@@ -20,10 +20,15 @@ let style: DanceStyle = {
     return DanceStyle.allCases.randomElement()!
 }()
 
-// 메시지를 주지 않으면 무작위 문구, 드래곤일 때는 드래곤 전용 문구
-let phrases = style == .dragon
-    ? ["오늘도 활활 불태웠용", "답변 배달 왔용", "분노의 불뿜기"]
-    : ["답변완료", "기쁨의 댄스", "집에 가고싶은 댄스"]
+// 메시지를 주지 않으면 무작위 문구, 전용 문구가 있는 춤은 그 문구를 씀
+let phrases: [String] = {
+    switch style {
+    case .dragon:
+        return ["오늘도 활활 불태웠용", "답변 배달 왔용", "분노의 불뿜기"]
+    default:
+        return ["답변완료", "기쁨의 댄스", "집에 가고싶은 댄스"]
+    }
+}()
 let message = CommandLine.arguments.count > 1 && !CommandLine.arguments[1].hasPrefix("--") ? CommandLine.arguments[1] : phrases.randomElement()!
 
 enum DancePosition: String {
