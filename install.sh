@@ -15,7 +15,7 @@ if [ "$CLAUDE_DIR" != "$HOME/.claude" ]; then
   BIN_CMD="\"$DEST_DIR/ClaudeDance\""
 fi
 
-STYLES="bounce wiggle spin jump windmill drive snowman"
+STYLES="bounce wiggle spin jump windmill drive snowman dragon"
 POSITIONS="top top-left top-right bottom bottom-left bottom-right center"
 
 usage() {
