@@ -8,6 +8,7 @@ It's a single Swift file hooked into Claude Code's `Stop` hook. When a reply end
 
 ## Features
 
+- **Species**: dances are grouped by character (`default` Claude, `dragon` Claude, `swimming` Claude, ...). Pick one at install time and switch any time with `/dance`
 - **9 dance styles**: `bounce`, `wiggle`, `spin`, `jump`, `windmill`, `drive` (Claude rides a car across the screen), `snowman` (Claude builds a snowman in a Santa hat), `dragon` (Claude flies in a black dragon costume and breathes fire), `swim` (Claude swims in goggles, switching between freestyle, backstroke, butterfly, breaststroke and kickboard)
 - **7 screen positions**: top, top corners, bottom, bottom corners, or center
 - **Custom speech bubble** text, or a random default phrase
@@ -33,8 +34,19 @@ The install script:
 
 1. Compiles `ClaudeDance.swift` into `~/.claude/claude-dance/ClaudeDance`
 2. Backs up your `~/.claude/settings.json` to `settings.json.bak-dance`
-3. Adds a `Stop` hook to `settings.json` (or updates the existing one)
-4. Plays a preview dance
+3. Asks which species to use (when run in a terminal without `--species` or `--style`). Move with ↑↓ (or a number) and the highlighted species dances live on your screen as a preview; Enter picks it, `q` keeps the current one:
+
+   ```
+   🎭 Which Claude species should dance?
+      ↑↓ move · Enter select · q cancel (the highlighted species dances on screen as a preview)
+     0. all (random from every species)
+   ▶ 1. default claude fan art [default]: bounce, wiggle, spin, jump, windmill, drive, snowman
+     2. dragon claude fan art [dragon]: dragon
+   ```
+
+4. Adds a `Stop` hook to `settings.json` (or updates the existing one)
+5. Installs the `/dance` slash command to `~/.claude/commands/dance.md`
+6. Plays a preview dance
 
 Restart Claude Code afterward. Claude will dance at the end of every reply.
 
@@ -51,11 +63,21 @@ bash install.sh "Done!" --style drive --position bottom-right --duration 6
 | Option | Values | Default |
 | --- | --- | --- |
 | `[message]` (first argument) | Any text for the speech bubble | A random built-in phrase |
+| `--species` | `default` `dragon` `swimming` `all` | Chosen from the menu (`all` if skipped) |
 | `--style` | `bounce` `wiggle` `spin` `jump` `windmill` `drive` `snowman` `dragon` `swim` | Random every time |
 | `--position` | `top` `top-left` `top-right` `bottom` `bottom-left` `bottom-right` `center` | `top` |
 | `--duration` | Seconds, from `1` to `60` | `10` |
 
 To change the options, run `install.sh` again with the new ones. It rebuilds the binary and replaces the hook. Run it with no options to go back to the defaults.
+
+## Switching species
+
+The species is saved in `~/.claude/claude-dance/species`, not in the hook, so a change applies from the next reply without restarting Claude Code.
+
+- In Claude Code: `/dance` shows the list, `/dance preview dragon` plays it on screen for 6 seconds, `/dance dragon` or `/dance 2` switches, `/dance all` goes back to random
+- In a terminal: `~/.claude/claude-dance/ClaudeDance species` opens the preview menu, `... species preview <name>` plays one, or pass the name/number directly to switch
+
+`--style` in the hook pins a single dance and overrides the species.
 
 You can also run the binary directly to try a style:
 
@@ -90,15 +112,15 @@ The binary starts in the background, so the hook returns right away and never sl
 ## Uninstall
 
 1. Remove the `ClaudeDance` entry from `hooks.Stop` in `~/.claude/settings.json`, or restore the backup at `~/.claude/settings.json.bak-dance`
-2. Delete the install folder:
+2. Delete the install folder and the slash command:
 
    ```bash
-   rm -rf ~/.claude/claude-dance
+   rm -rf ~/.claude/claude-dance ~/.claude/commands/dance.md
    ```
 
 ## Contributing
 
-Issues and pull requests are welcome. New dance styles are especially welcome: add a case to `DanceStyle` and its movement in `DanceView.draw`.
+Issues and pull requests are welcome. New dance styles are especially welcome: add a case to `DanceStyle`, its movement in `DanceView.draw`, and its species in `DanceStyle.species`. For a new species, add a case and `label` to `Species`; it shows up in the install menu and `/dance` automatically. `install.sh` reads the style names from `DanceStyle`, so nothing else needs updating.
 
 ## License
 
