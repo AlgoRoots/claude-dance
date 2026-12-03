@@ -8,7 +8,7 @@ It's a single Swift file hooked into Claude Code's `Stop` hook. When a reply end
 
 ## Features
 
-- **8 dance styles**: `bounce`, `wiggle`, `spin`, `jump`, `windmill`, `drive` (Claude rides a car across the screen), `snowman` (Claude builds a snowman in a Santa hat), `dragon` (Claude flies in a black dragon costume and breathes fire)
+- **9 dance styles**: `bounce`, `wiggle`, `spin`, `jump`, `windmill`, `drive` (Claude rides a car across the screen), `snowman` (Claude builds a snowman in a Santa hat), `dragon` (Claude flies in a black dragon costume and breathes fire), `swim` (Claude swims in goggles, switching between freestyle, backstroke, butterfly, breaststroke and kickboard)
 - **7 screen positions**: top, top corners, bottom, bottom corners, or center
 - **Custom speech bubble** text, or a random default phrase
 - **Adjustable duration** from 1 to 60 seconds
@@ -51,7 +51,7 @@ bash install.sh "Done!" --style drive --position bottom-right --duration 6
 | Option | Values | Default |
 | --- | --- | --- |
 | `[message]` (first argument) | Any text for the speech bubble | A random built-in phrase |
-| `--style` | `bounce` `wiggle` `spin` `jump` `windmill` `drive` `snowman` `dragon` | Random every time |
+| `--style` | `bounce` `wiggle` `spin` `jump` `windmill` `drive` `snowman` `dragon` `swim` | Random every time |
 | `--position` | `top` `top-left` `top-right` `bottom` `bottom-left` `bottom-right` `center` | `top` |
 | `--duration` | Seconds, from `1` to `60` | `10` |
 
