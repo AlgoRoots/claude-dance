@@ -1,6 +1,6 @@
 import Cocoa
 
-// 사용법: ClaudeDance [메시지] [--style bounce|wiggle|spin|jump|windmill|drive|snowman|dragon] [--position top|top-left|top-right|bottom|bottom-left|bottom-right|center] [--duration 초]
+// 사용법: ClaudeDance [메시지] [--style bounce|wiggle|spin|jump|windmill|drive|snowman|dragon|swim] [--position top|top-left|top-right|bottom|bottom-left|bottom-right|center] [--duration 초]
 // --duration 으로 지정하지 않으면 10초, 1초에서 60초 사이로 제한
 let duration: Double = {
     if let i = CommandLine.arguments.firstIndex(of: "--duration"),
@@ -10,7 +10,7 @@ let duration: Double = {
 }()
 
 enum DanceStyle: String, CaseIterable {
-    case bounce, wiggle, spin, jump, windmill, drive, snowman, dragon
+    case bounce, wiggle, spin, jump, windmill, drive, snowman, dragon, swim
 }
 // --style 로 지정하지 않으면 매번 무작위
 let style: DanceStyle = {
@@ -25,11 +25,30 @@ let phrases: [String] = {
     switch style {
     case .dragon:
         return ["오늘도 활활 불태웠용", "답변 배달 왔용", "분노의 불뿜기"]
+    case .swim:
+        return ["답변 건져 왔어요", "물 만난 Claude", "오늘도 완영!"]
     default:
         return ["답변완료", "기쁨의 댄스", "집에 가고싶은 댄스"]
     }
 }()
 let message = CommandLine.arguments.count > 1 && !CommandLine.arguments[1].hasPrefix("--") ? CommandLine.arguments[1] : phrases.randomElement()!
+
+// 수영 영법, 무작위 영법에서 시작해 순서대로 바꿔 가며 헤엄침
+enum SwimStroke: CaseIterable {
+    case freestyle, backstroke, butterfly, breaststroke, kickboard
+    var name: String {
+        switch self {
+        case .freestyle: return "자유형"
+        case .backstroke: return "배영"
+        case .butterfly: return "접영"
+        case .breaststroke: return "평영"
+        case .kickboard: return "킥판차기"
+        }
+    }
+}
+let swimStart = Int.random(in: 0..<SwimStroke.allCases.count)
+// 10초면 3종, 15초 이상이면 5종을 모두 보여줌
+let swimCount = min(SwimStroke.allCases.count, max(3, Int(duration / 3)))
 
 enum DancePosition: String {
     case top, topLeft = "top-left", topRight = "top-right"
@@ -131,6 +150,42 @@ final class DanceView: NSView {
             tilt = -CGFloat(cos(fly)) * 0.08 + sin(beat / 2) * 0.03
             scale = 0.7
             armL = -1; armR = -1
+        case .swim:
+            // 수경을 쓰고 좌우를 오가며 헤엄침, 영법은 일정 시간마다 바뀜
+            scale = 0.8
+            legUp = Int(step) % 2 == 0
+            switch swimStroke {
+            case .freestyle:
+                // 팔을 번갈아 크게 저으며 물결 따라 둥실둥실
+                dx = CGFloat(sin(t * 0.8)) * 45
+                hop = CGFloat(round((sin(beat) + 1) * 1.5)) * s
+                tilt = sin(beat) * 0.06
+                armL = step < 2 ? -7 : 1; armR = step < 2 ? 1 : -7
+            case .backstroke:
+                // 하늘을 보며 가슴까지 잠긴 채, 팔을 번갈아 머리 위로 넘김
+                dx = CGFloat(sin(t * 0.6)) * 30
+                hop = CGFloat(round(sin(beat / 2)) - 2) * s
+                tilt = sin(beat / 2) * 0.05
+                armL = step < 2 ? -10 : 4; armR = step < 2 ? 4 : -10
+            case .butterfly:
+                // 두 팔을 함께 크게 돌리며 돌고래처럼 솟았다 잠김
+                let wave = sin(beat / 2)
+                dx = CGFloat(sin(t * 0.8)) * 40
+                hop = CGFloat(round(wave * 4)) * s
+                tilt = -cos(beat / 2) * 0.1
+                armL = wave > 0 ? -8 : 2; armR = armL
+            case .breaststroke:
+                // 물속에서 팔을 모아 젓고, 숨 쉴 때 고개를 쏙 내밈
+                let wave = sin(beat / 3)
+                dx = CGFloat(sin(t * 0.6)) * 40
+                hop = CGFloat(round(wave * 5) - 2) * s
+                armL = wave > 0.3 ? -3 : 3; armR = armL
+            case .kickboard:
+                // 킥판을 잡고 발차기만 열심히
+                dx = CGFloat(sin(t * 0.7)) * 45
+                hop = CGFloat(round((sin(beat * 1.5) + 1) * 0.5) + 3) * s
+                armL = -3; armR = -3
+            }
         }
 
         if style == .snowman { drawSnowman(ctx, cx: w / 2 + 55, progress: snowmanBuild) }
@@ -140,7 +195,7 @@ final class DanceView: NSView {
         var glass: [CGRect] = []
         if style == .drive {
             glass = drawCar(ctx, left: carLeft, bump: hop, s: s)
-        } else {
+        } else if style != .swim {
             // 그림자
             ctx.setFillColor(NSColor.black.withAlphaComponent(0.2 - hop / 150).cgColor)
             let shadowW = (32 * s - hop) * scale
@@ -172,10 +227,28 @@ final class DanceView: NSView {
         for (c, lifted) in [(5, legUp), (10, !legUp), (30, legUp), (35, !legUp)] {
             px(c, 23, 2, lifted ? 3 : 5)
         }
+        // 수영할 때는 파란 끈에 하늘색 렌즈 수경을 씀
+        if style == .swim {
+            ctx.setFillColor(NSColor(calibratedRed: 0.12, green: 0.36, blue: 0.75, alpha: 1).cgColor)
+            px(5, 7, 32, 2)
+            px(8, 3, 6, 10); px(28, 3, 6, 10)
+            ctx.setFillColor(NSColor(calibratedRed: 0.7, green: 0.92, blue: 1, alpha: 1).cgColor)
+            px(9, 4, 4, 8); px(29, 4, 4, 8)
+            // 킥판은 몸 앞에 들고 두 손을 위에 올림
+            if swimStroke == .kickboard {
+                ctx.setFillColor(NSColor(calibratedRed: 0.62, green: 0.68, blue: 0.76, alpha: 1).cgColor)
+                px(1, 11, 40, 8)
+                ctx.setFillColor(NSColor(calibratedRed: 1, green: 0.85, blue: 0.25, alpha: 1).cgColor)
+                px(2, 12, 38, 6)
+                ctx.setFillColor(orange.cgColor)
+                px(0, 10, 5, 3); px(37, 10, 5, 3)
+            }
+        }
         // 눈 (가끔 깜빡)
         ctx.setFillColor(NSColor.black.cgColor)
         let blink = t.truncatingRemainder(dividingBy: 1.6) < 0.12
         if blink { px(10, 9, 2, 1); px(30, 9, 2, 1) }
+        else if style == .swim && swimStroke == .backstroke { px(10, 5, 2, 3); px(30, 5, 2, 3) }   // 배영은 하늘을 봄
         else { px(10, 5, 2, 6); px(30, 5, 2, 6) }
         // 차를 탈 때는 아이코스를 물고 있음
         if style == .drive {
@@ -220,6 +293,8 @@ final class DanceView: NSView {
             px(34, -13, 6, 6)
         }
         ctx.restoreGState()
+
+        if style == .swim { drawWater(ctx, w: w, cx: w / 2 + dx, step: step, s: s) }
 
         // 눈 내림
         if style == .snowman {
@@ -302,7 +377,7 @@ final class DanceView: NSView {
             }
         }
         // 반짝이
-        for i in 0..<5 where style != .drive && style != .snowman && style != .dragon {
+        for i in 0..<5 where style != .drive && style != .snowman && style != .dragon && style != .swim {
             let ph = t * 3 + Double(i) * 1.3
             let a = (sin(ph) + 1) / 2
             let sx = w / 2 + cos(Double(i) * 1.26 + t) * 95
@@ -379,6 +454,87 @@ final class DanceView: NSView {
         px(9, 5, 4, 6); px(29, 5, 4, 6)
         ctx.setFillColor(NSColor.black.cgColor)
         px(10, 6, 2, 4); px(30, 6, 2, 4)
+    }
+
+    // 몸 아래쪽을 덮는 픽셀 물결과 팔을 저을 때 튀는 물보라, 물속에서 올라오는 공기방울
+    func drawWater(_ ctx: CGContext, w: CGFloat, cx: CGFloat, step: Double, s: CGFloat) {
+        let bottom: CGFloat = 40, level: CGFloat = 84
+        let deep = NSColor(calibratedRed: 0.16, green: 0.52, blue: 0.86, alpha: 0.78)
+        let crest = NSColor(calibratedRed: 0.62, green: 0.88, blue: 1, alpha: 0.95)
+        // 물결은 3px 칸 단위로 끊어 그려 픽셀 느낌을 냄
+        let n = Int(ceil(w / s))
+        var body: [CGRect] = [], foam: [CGRect] = []
+        for i in 0..<n {
+            let x = CGFloat(i) * s
+            let y = level + CGFloat(round(sin(Double(x) / 16 + t * 3) * 1.5 + sin(Double(x) / 7 - t * 2))) * s
+            body.append(CGRect(x: x, y: bottom, width: s, height: y - bottom))
+            foam.append(CGRect(x: x, y: y - s, width: s, height: s))
+        }
+        ctx.setFillColor(deep.cgColor); ctx.fill(body)
+        ctx.setFillColor(crest.cgColor); ctx.fill(foam)
+
+        // 물보라, p 는 튀어 오르는 진행도(0~1), height 는 높이
+        func splash(_ x: CGFloat, _ p: CGFloat, _ height: CGFloat) {
+            ctx.setFillColor(NSColor.white.withAlphaComponent(0.9 * (1 - p)).cgColor)
+            for i in 0..<5 {
+                let spread = CGFloat(i - 2) * 5
+                let y = level + 2 + p * (height - abs(spread)) * 1.2 - p * p * height * 0.8
+                ctx.fill(CGRect(x: x + spread * (0.5 + p) - s / 2, y: y, width: s, height: s))
+            }
+        }
+        // 팔 한 번 젓는 주기와 발차기 주기
+        let arm = CGFloat((t * 2.2 * 4).truncatingRemainder(dividingBy: 2) / 2)
+        let kick = CGFloat((t * 5).truncatingRemainder(dividingBy: 1))
+        switch swimStroke {
+        case .freestyle:
+            // 물에 들어가는 팔 쪽으로 튐, 한 번 저을 때마다 반대쪽으로 번갈아
+            splash(cx + (step < 2 ? 44 : -44), arm, 18)
+        case .backstroke:
+            // 머리 위로 넘긴 팔이 물에 닿는 곳과 발끝에서 튐
+            splash(cx + 40, arm, 14)
+            splash(cx - 44, kick, 8)
+        case .butterfly:
+            // 두 팔이 함께 들어가 양쪽에서 크게 튐
+            let p = CGFloat((t * 2.2 / 2).truncatingRemainder(dividingBy: 1))
+            splash(cx - 44, p, 22); splash(cx + 44, p, 22)
+        case .breaststroke:
+            // 팔을 모을 때 앞쪽에서 잔물결
+            let p = CGFloat((t * 2.2 / 3).truncatingRemainder(dividingBy: 1))
+            splash(cx - 20, p, 8); splash(cx + 20, p, 8)
+        case .kickboard:
+            // 발차기 물보라가 쉬지 않고 튐
+            splash(cx - 16, kick, 12)
+            splash(cx + 16, (kick + 0.5).truncatingRemainder(dividingBy: 1), 12)
+        }
+
+        // 공기방울이 물속에서 떠올라 수면에서 사라짐
+        ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.85).cgColor)
+        ctx.setLineWidth(1)
+        for i in 0..<6 {
+            let fi = Double(i)
+            let k = CGFloat((t * 0.6 + fi / 6).truncatingRemainder(dividingBy: 1))
+            let bx = (fi * 0.618 + 0.1).truncatingRemainder(dividingBy: 1) * Double(w) + sin(t * 2 + fi) * 3
+            let by = bottom + 2 + k * (level - bottom - 4)
+            let r: CGFloat = i % 2 == 0 ? 2.5 : 1.6
+            ctx.strokeEllipse(in: CGRect(x: CGFloat(bx) - r, y: by - r, width: r * 2, height: r * 2))
+        }
+
+        // 지금 영법 이름을 왼쪽 위에 작게 띄움
+        let label = NSAttributedString(string: "🏊 " + swimStroke.name, attributes: [
+            .font: NSFont.systemFont(ofSize: 11, weight: .bold), .foregroundColor: NSColor.white
+        ])
+        let lsz = label.size()
+        let tag = CGRect(x: 6, y: 136, width: lsz.width + 14, height: 20)
+        ctx.setFillColor(NSColor(calibratedRed: 0.12, green: 0.36, blue: 0.75, alpha: 0.9).cgColor)
+        ctx.addPath(CGPath(roundedRect: tag, cornerWidth: 10, cornerHeight: 10, transform: nil))
+        ctx.fillPath()
+        label.draw(at: CGPoint(x: tag.minX + 7, y: tag.midY - lsz.height / 2))
+    }
+
+    // 지금 헤엄치는 영법, 전체 시간을 swimCount 구간으로 나눔
+    var swimStroke: SwimStroke {
+        let i = min(Int(t / (duration / Double(swimCount))), swimCount - 1)
+        return SwimStroke.allCases[(swimStart + i) % SwimStroke.allCases.count]
     }
 
     // 눈사람 완성도 (0~1), 전체 시간의 70% 동안 만들고 나머지는 축하
