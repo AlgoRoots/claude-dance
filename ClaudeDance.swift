@@ -1,6 +1,8 @@
 import Cocoa
 
-// 사용법: ClaudeDance [메시지] [--style bounce|wiggle|spin|jump|windmill|drive|snowman|dragon|swim] [--position top|top-left|top-right|bottom|bottom-left|bottom-right|center] [--duration 초]
+// 사용법: ClaudeDance [메시지] [--style bounce|wiggle|spin|jump|windmill|drive|snowman|dragon|swim] [--species 종|all] [--position top|top-left|top-right|bottom|bottom-left|bottom-right|center] [--duration 초]
+//        ClaudeDance species [종 이름|번호|all]   ← 평소에 쓸 종을 고르거나 바꿈 (인자 없으면 미리보기 메뉴)
+//        ClaudeDance species preview [종 이름|번호|all]   ← 그 종의 춤을 잠깐 띄워봄
 // --duration 으로 지정하지 않으면 10초, 1초에서 60초 사이로 제한
 let duration: Double = {
     if let i = CommandLine.arguments.firstIndex(of: "--duration"),
@@ -11,13 +13,205 @@ let duration: Double = {
 
 enum DanceStyle: String, CaseIterable {
     case bounce, wiggle, spin, jump, windmill, drive, snowman, dragon, swim
+
+    // 춤마다 어느 종에 속하는지, 새 춤을 추가하면 여기서 종을 정해야 컴파일됨
+    var species: Species {
+        switch self {
+        case .bounce, .wiggle, .spin, .jump, .windmill, .drive, .snowman: return .basic
+        case .dragon: return .dragon
+        case .swim: return .swimming
+        }
+    }
 }
-// --style 로 지정하지 않으면 매번 무작위
+
+// 종(캐릭터 분류), 새 종은 case 와 label 만 추가하면 설치 메뉴와 `species` 커맨드에 자동으로 나옴
+enum Species: String, CaseIterable {
+    case basic = "default", dragon, swimming
+
+    var label: String {
+        switch self {
+        case .basic: return "default claude fan art"
+        case .dragon: return "dragon claude fan art"
+        case .swimming: return "swimming claude fan art"
+        }
+    }
+    var styles: [DanceStyle] { DanceStyle.allCases.filter { $0.species == self } }
+}
+
+// 고른 종은 실행 파일 옆 species 파일에 저장, 훅을 건드리지 않으므로 재시작 없이 바로 적용됨
+let speciesFile = (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0]))
+    .deletingLastPathComponent().appendingPathComponent("species")
+// 저장된 종, 없거나 all 이면 nil (모든 종에서 무작위)
+func savedSpecies() -> Species? {
+    guard let raw = try? String(contentsOf: speciesFile, encoding: .utf8) else { return nil }
+    return Species(rawValue: raw.trimmingCharacters(in: .whitespacesAndNewlines))
+}
+
+// 시그널 핸들러에서 쓰려고 전역에 둠: 미리보기 프로세스와 메뉴 전 터미널 설정
+var previewPID: pid_t = 0
+var savedTermios = termios()
+
+// `ClaudeDance species [preview] [선택]`: 종을 고르거나 미리보기를 띄우고 끝냄
+if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "species" {
+    let current = savedSpecies()
+    // 메뉴 0번은 all, 1번부터 종
+    let choices: [Species?] = [nil] + Species.allCases
+    func name(_ sp: Species?) -> String { sp?.label ?? "all (random from every species)" }
+    func line(_ i: Int) -> String {
+        let sp = choices[i]
+        let styles = sp.map { " [\($0.rawValue)]: " + $0.styles.map(\.rawValue).joined(separator: ", ") } ?? ""
+        return "\(i). \(name(sp))\(styles)\(sp == current ? "  ← current" : "")"
+    }
+    func printMenu() {
+        print("🎭 Which Claude species should dance?")
+        for i in choices.indices { print("  " + line(i)) }
+    }
+    // 번호, 이름, all 을 메뉴 번호로 바꿈
+    func parse(_ s: String) -> Int? {
+        let input = s.lowercased()
+        if input == "all" { return 0 }
+        if let n = Int(input), choices.indices.contains(n) { return n }
+        return Species.allCases.firstIndex { $0.rawValue == input }.map { $0 + 1 }
+    }
+    // 실제 춤 창을 띄워 미리보기, 말풍선에는 종 이름을 씀
+    func preview(_ sp: Species?, seconds: Int) -> Process {
+        let p = Process()
+        p.executableURL = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
+        p.arguments = [sp?.label ?? "all", "--species", sp?.rawValue ?? "all", "--duration", "\(seconds)"]
+        // 출력을 물려주지 않아야 /dance 처럼 출력을 기다리는 쪽이 미리보기가 끝날 때까지 멈추지 않음
+        p.standardInput = FileHandle.nullDevice
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        try? p.run()
+        return p
+    }
+    func fail(_ s: String) -> Never {
+        print("❌ Unknown species: \(s)")
+        printMenu()
+        exit(1)
+    }
+
+    let args = Array(CommandLine.arguments.dropFirst(2))
+    // `species preview [선택]`: 6초 동안 미리보기만 띄움, 선택이 없으면 현재 종
+    if args.first == "preview" {
+        var target = current
+        if args.count > 1 {
+            guard let n = parse(args[1]) else { fail(args[1]) }
+            target = choices[n]
+        }
+        _ = preview(target, seconds: 6)
+        print("👀 Previewing \(name(target)) on screen.")
+        exit(0)
+    }
+
+    var picked: Int
+    if let arg = args.first {
+        guard let n = parse(arg) else { fail(arg) }
+        picked = n
+    } else {
+        // 터미널이 아니면(예: /dance 커맨드) 메뉴만 보여줌
+        guard isatty(0) != 0, isatty(1) != 0 else {
+            printMenu()
+            print("To switch: ClaudeDance species <number|name>  ·  To preview: ClaudeDance species preview <number|name>")
+            exit(0)
+        }
+        // 화살표로 고르는 메뉴, 커서가 간 종의 춤을 화면에 바로 띄움
+        func out(_ s: String) { fputs(s, stdout); fflush(stdout) }
+        func readByte(_ timeoutMs: Int32) -> UInt8? {
+            var pfd = pollfd(fd: 0, events: Int16(POLLIN), revents: 0)
+            guard poll(&pfd, 1, timeoutMs) > 0 else { return nil }
+            var c: UInt8 = 0
+            return read(0, &c, 1) == 1 ? c : nil
+        }
+        print("🎭 Which Claude species should dance?")
+        print("   ↑↓ move · Enter select · q cancel (the highlighted species dances on screen as a preview)")
+        var saved = termios(), raw = termios()
+        tcgetattr(0, &saved)
+        savedTermios = saved
+        raw = saved
+        cfmakeraw(&raw)
+        tcsetattr(0, TCSANOW, &raw)
+        var sel = choices.firstIndex(of: current) ?? 0
+        var running: Process?
+        // 터미널을 닫거나 프로세스가 죽어도 미리보기 창이 남지 않게 함
+        for sig in [SIGHUP, SIGTERM, SIGINT] {
+            signal(sig) { _ in
+                if previewPID > 0 { kill(previewPID, SIGTERM) }
+                tcsetattr(0, TCSANOW, &savedTermios)
+                _exit(1)
+            }
+        }
+        func draw(redraw: Bool) {
+            var s = redraw ? "\u{1B}[\(choices.count)A" : ""
+            for i in choices.indices {
+                s += "\r\u{1B}[2K" + (i == sel ? "\u{1B}[1;38;5;173m▶ \(line(i))\u{1B}[0m" : "  \(line(i))") + "\r\n"
+            }
+            out(s)
+        }
+        func move(to n: Int) {
+            sel = (n + choices.count) % choices.count
+            draw(redraw: true)
+            running?.terminate()
+            running = preview(choices[sel], seconds: 60)
+            previewPID = running?.processIdentifier ?? 0
+        }
+        out("\u{1B}[?25l")
+        draw(redraw: false)
+        running = preview(choices[sel], seconds: 60)
+        previewPID = running?.processIdentifier ?? 0
+        var result: Int?
+        loop: while let c = readByte(-1) {
+            switch c {
+            case 13, 10: result = sel; break loop
+            case 3, UInt8(ascii: "q"): break loop
+            case UInt8(ascii: "k"): move(to: sel - 1)
+            case UInt8(ascii: "j"): move(to: sel + 1)
+            case UInt8(ascii: "0")...UInt8(ascii: "9"):
+                let n = Int(c - UInt8(ascii: "0"))
+                if choices.indices.contains(n) { move(to: n) }
+            case 27:
+                // ESC [ A/B 는 화살표, ESC 만 누르면 취소
+                guard readByte(50) == UInt8(ascii: "[") else { break loop }
+                switch readByte(50) {
+                case UInt8(ascii: "A"): move(to: sel - 1)
+                case UInt8(ascii: "B"): move(to: sel + 1)
+                default: break
+                }
+            default: break
+            }
+        }
+        running?.terminate()
+        out("\u{1B}[?25h")
+        tcsetattr(0, TCSANOW, &saved)
+        guard let r = result else { print("ℹ️  Kept the current species."); exit(0) }
+        picked = r
+    }
+
+    let sp = choices[picked]
+    do {
+        try FileManager.default.createDirectory(at: speciesFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try ((sp?.rawValue ?? "all") + "\n").write(to: speciesFile, atomically: true, encoding: .utf8)
+    } catch {
+        print("❌ Could not save: \(speciesFile.path) (\(error.localizedDescription))")
+        exit(1)
+    }
+    print("✅ Species set to \(name(sp)). It applies from the next reply.")
+    exit(0)
+}
+
+// --style 로 지정하지 않으면 종 안에서 매번 무작위
+// 종은 --species 로 주거나, 없으면 저장된 종을 씀
 let style: DanceStyle = {
-    if let i = CommandLine.arguments.firstIndex(of: "--style"),
-       i + 1 < CommandLine.arguments.count,
-       let s = DanceStyle(rawValue: CommandLine.arguments[i + 1]) { return s }
-    return DanceStyle.allCases.randomElement()!
+    let args = CommandLine.arguments
+    if let i = args.firstIndex(of: "--style"), i + 1 < args.count,
+       let s = DanceStyle(rawValue: args[i + 1]) { return s }
+    let species: Species?
+    if let i = args.firstIndex(of: "--species"), i + 1 < args.count {
+        species = Species(rawValue: args[i + 1])
+    } else {
+        species = savedSpecies()
+    }
+    return (species?.styles ?? DanceStyle.allCases).randomElement()!
 }()
 
 // 메시지를 주지 않으면 무작위 문구, 전용 문구가 있는 춤은 그 문구를 씀
